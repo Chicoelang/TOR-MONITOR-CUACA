@@ -16,12 +16,79 @@ export default function HistoryScreen({ navigation }) {
     const [readings, setReadings] = useState([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
+    const [groupedData, setGroupedData] = useState([]);
+
+    const groupReadingsByLocationAndTime = (data) => {
+        // Group by location
+        const locationGroups = {};
+        
+        data.forEach(item => {
+            if (!locationGroups[item.location]) {
+                locationGroups[item.location] = [];
+            }
+            locationGroups[item.location].push(item);
+        });
+
+        // For each location, create 10 time slots with 5-minute intervals
+        const grouped = [];
+        
+        Object.entries(locationGroups).forEach(([location, items]) => {
+            // Sort by time descending
+            items.sort((a, b) => new Date(b.recorded_at) - new Date(a.recorded_at));
+            
+            if (items.length === 0) return;
+            
+            // Get the latest reading's time as base
+            const latestTime = new Date(items[0].recorded_at);
+            
+            // Create 10 time slots, each 5 minutes apart
+            for (let i = 0; i < 10; i++) {
+                // Calculate time for this slot (going backwards)
+                const slotTime = new Date(latestTime);
+                slotTime.setMinutes(slotTime.getMinutes() - (i * 5));
+                slotTime.setSeconds(0, 0);
+                
+                // Find readings that fall within this time slot (±2.5 minutes tolerance)
+                const slotStart = new Date(slotTime);
+                slotStart.setMinutes(slotStart.getMinutes() - 2.5);
+                
+                const slotEnd = new Date(slotTime);
+                slotEnd.setMinutes(slotEnd.getMinutes() + 2.5);
+                
+                const slotReadings = items.filter(item => {
+                    const itemTime = new Date(item.recorded_at);
+                    return itemTime >= slotStart && itemTime <= slotEnd;
+                });
+                
+                // If we have readings for this slot, add them
+                if (slotReadings.length > 0) {
+                    grouped.push({
+                        type: 'header',
+                        location,
+                        timeKey: slotTime.toISOString(),
+                        time: slotTime,
+                        slotNumber: i + 1,
+                    });
+                    
+                    slotReadings.forEach(item => {
+                        grouped.push({
+                            type: 'item',
+                            data: item,
+                        });
+                    });
+                }
+            }
+        });
+
+        return grouped;
+    };
 
     const fetchReadings = async () => {
         try {
             const response = await weatherAPI.getLatestReadings(50);
             if (response.success) {
                 setReadings(response.data);
+                setGroupedData(groupReadingsByLocationAndTime(response.data));
             }
         } catch (error) {
             console.error('Error fetching readings:', error);
@@ -71,63 +138,139 @@ export default function HistoryScreen({ navigation }) {
         }
     };
 
-    const renderItem = ({ item, index }) => (
-        <TouchableOpacity
-            style={[styles.card, index === 0 && styles.firstCard]}
-            onPress={() => navigation.navigate('HistoryDetail', {
-                readingId: item.id
-            })}
-            activeOpacity={0.7}
-        >
-            <View style={styles.timeSection}>
-                <Text style={styles.dateText}>{formatDate(item.recorded_at)}</Text>
-                <Text style={styles.timeText}>
-                    {new Date(item.recorded_at).toLocaleTimeString('en-US', {
-                        hour: '2-digit',
-                        minute: '2-digit'
+    const createTemperatureChart = (readings) => {
+        if (readings.length === 0) return null;
+
+        // Get temperature values
+        const temps = readings.map(r => parseFloat(r.temperature));
+        const minTemp = Math.min(...temps);
+        const maxTemp = Math.max(...temps);
+        const tempRange = maxTemp - minTemp || 1;
+
+        return (
+            <View style={styles.chartContainer}>
+                <Text style={styles.chartTitle}>Temperature Trend</Text>
+                <View style={styles.chartBars}>
+                    {temps.map((temp, index) => {
+                        // Calculate height relative to max temp
+                        const heightPercent = ((temp - minTemp) / tempRange) * 100;
+                        return (
+                            <View key={index} style={styles.barWrapper}>
+                                <View
+                                    style={[
+                                        styles.bar,
+                                        {
+                                            height: Math.max(heightPercent * 1.5, 5),
+                                            backgroundColor: temp > (minTemp + tempRange * 0.66) ? '#EF4444' : 
+                                                           temp > (minTemp + tempRange * 0.33) ? '#F97316' : '#3B82F6'
+                                        }
+                                    ]}
+                                />
+                                <Text style={styles.barLabel}>{temp.toFixed(0)}°</Text>
+                            </View>
+                        );
                     })}
-                </Text>
+                </View>
+                <View style={styles.chartLegend}>
+                    <Text style={styles.chartLabel}>Min: {minTemp.toFixed(1)}°</Text>
+                    <Text style={styles.chartLabel}>Avg: {(temps.reduce((a, b) => a + b) / temps.length).toFixed(1)}°</Text>
+                    <Text style={styles.chartLabel}>Max: {maxTemp.toFixed(1)}°</Text>
+                </View>
             </View>
+        );
+    };
 
-            <View style={styles.weatherSection}>
-                <Ionicons
-                    name={getWeatherIcon(item.weather_condition)}
-                    size={40}
-                    color="#2C3E50"
-                />
-                <View style={styles.weatherInfo}>
-                    <Text style={styles.temperature}>
-                        {Math.round(parseFloat(item.temperature))}°
+    const renderItem = ({ item, index }) => {
+        if (item.type === 'header') {
+            // Find all readings for this time slot
+            const slotReadings = [];
+            for (let i = index + 1; i < groupedData.length; i++) {
+                if (groupedData[i].type === 'header') break;
+                if (groupedData[i].type === 'item') {
+                    slotReadings.push(groupedData[i].data);
+                }
+            }
+
+            return (
+                <View style={styles.sectionHeader}>
+                    <View>
+                        <Text style={styles.sectionLocation}>{item.location}</Text>
+                        <Text style={styles.sectionTime}>
+                            {item.time.toLocaleTimeString('en-US', {
+                                hour: '2-digit',
+                                minute: '2-digit'
+                            })} - {new Date(item.time.getTime() + 5 * 60000).toLocaleTimeString('en-US', {
+                                hour: '2-digit',
+                                minute: '2-digit'
+                            })}
+                        </Text>
+                    </View>
+                    {/* Show chart only for the first slot */}
+                    {item.slotNumber === 1 && slotReadings.length > 0 && createTemperatureChart(slotReadings)}
+                </View>
+            );
+        }
+
+        const itemData = item.data;
+        return (
+            <TouchableOpacity
+                style={styles.card}
+                onPress={() => navigation.navigate('HistoryDetail', {
+                    readingId: itemData.id
+                })}
+                activeOpacity={0.7}
+            >
+                <View style={styles.timeSection}>
+                    <Text style={styles.dateText}>{formatDate(itemData.recorded_at)}</Text>
+                    <Text style={styles.timeText}>
+                        {new Date(itemData.recorded_at).toLocaleTimeString('en-US', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                            second: '2-digit'
+                        })}
                     </Text>
-                    <Text style={styles.condition}>{item.weather_condition}</Text>
                 </View>
-            </View>
 
-            <View style={styles.locationSection}>
-                <Ionicons name="location-outline" size={16} color="#64748B" />
-                <Text style={styles.locationText}>{item.location}</Text>
-            </View>
+                <View style={styles.weatherSection}>
+                    <Ionicons
+                        name={getWeatherIcon(itemData.weather_condition)}
+                        size={40}
+                        color="#2C3E50"
+                    />
+                    <View style={styles.weatherInfo}>
+                        <Text style={styles.temperature}>
+                            {Math.round(parseFloat(itemData.temperature))}°
+                        </Text>
+                        <Text style={styles.condition}>{itemData.weather_condition}</Text>
+                    </View>
+                </View>
 
-            <View style={styles.detailsSection}>
-                <View style={styles.detailItem}>
-                    <Ionicons name="water-outline" size={14} color="#64748B" />
-                    <Text style={styles.detailText}>{item.humidity}%</Text>
+                <View style={styles.locationSection}>
+                    <Ionicons name="location-outline" size={16} color="#64748B" />
+                    <Text style={styles.locationText}>{itemData.location}</Text>
                 </View>
-                <View style={styles.detailItem}>
-                    <Ionicons name="speedometer-outline" size={14} color="#64748B" />
-                    <Text style={styles.detailText}>{item.pressure}</Text>
-                </View>
-                <View style={styles.detailItem}>
-                    <Ionicons name="flag-outline" size={14} color="#64748B" />
-                    <Text style={styles.detailText}>{item.wind_speed}</Text>
-                </View>
-            </View>
 
-            <View style={styles.arrow}>
-                <Ionicons name="chevron-forward" size={18} color="#CBD5E1" />
-            </View>
-        </TouchableOpacity>
-    );
+                <View style={styles.detailsSection}>
+                    <View style={styles.detailItem}>
+                        <Ionicons name="water-outline" size={14} color="#64748B" />
+                        <Text style={styles.detailText}>{itemData.humidity}%</Text>
+                    </View>
+                    <View style={styles.detailItem}>
+                        <Ionicons name="speedometer-outline" size={14} color="#64748B" />
+                        <Text style={styles.detailText}>{itemData.pressure}</Text>
+                    </View>
+                    <View style={styles.detailItem}>
+                        <Ionicons name="flag-outline" size={14} color="#64748B" />
+                        <Text style={styles.detailText}>{itemData.wind_speed}</Text>
+                    </View>
+                </View>
+
+                <View style={styles.arrow}>
+                    <Ionicons name="chevron-forward" size={18} color="#CBD5E1" />
+                </View>
+            </TouchableOpacity>
+        );
+    };
 
     if (loading) {
         return (
@@ -143,9 +286,14 @@ export default function HistoryScreen({ navigation }) {
             <StatusBar barStyle="dark-content" />
 
             <FlatList
-                data={readings}
+                data={groupedData}
                 renderItem={renderItem}
-                keyExtractor={(item) => item.id}
+                keyExtractor={(item, index) => {
+                    if (item.type === 'header') {
+                        return `header-${item.location}-${item.timeKey}`;
+                    }
+                    return `item-${item.data.id}`;
+                }}
                 refreshControl={
                     <RefreshControl
                         refreshing={refreshing}
@@ -188,6 +336,25 @@ const styles = StyleSheet.create({
     },
     listContainer: {
         padding: 16,
+    },
+    sectionHeader: {
+        paddingVertical: 12,
+        paddingHorizontal: 4,
+        marginTop: 16,
+        marginBottom: 8,
+        borderBottomWidth: 2,
+        borderBottomColor: '#4A90E2',
+    },
+    sectionLocation: {
+        fontSize: 16,
+        fontWeight: '700',
+        color: '#1E293B',
+        marginBottom: 4,
+    },
+    sectionTime: {
+        fontSize: 13,
+        color: '#4A90E2',
+        fontWeight: '600',
     },
     card: {
         backgroundColor: '#FFFFFF',
@@ -286,5 +453,53 @@ const styles = StyleSheet.create({
         fontSize: 14,
         color: '#94A3B8',
         marginTop: 8,
+    },
+    chartContainer: {
+        marginTop: 12,
+        padding: 12,
+        backgroundColor: '#F8FAFC',
+        borderRadius: 12,
+        width: '100%',
+    },
+    chartTitle: {
+        fontSize: 13,
+        fontWeight: '600',
+        color: '#1E293B',
+        marginBottom: 12,
+    },
+    chartBars: {
+        flexDirection: 'row',
+        alignItems: 'flex-end',
+        justifyContent: 'space-around',
+        height: 120,
+        backgroundColor: '#FFFFFF',
+        borderRadius: 8,
+        paddingVertical: 8,
+        paddingHorizontal: 4,
+        marginBottom: 8,
+    },
+    barWrapper: {
+        alignItems: 'center',
+        flex: 1,
+    },
+    bar: {
+        width: '80%',
+        borderRadius: 4,
+        marginBottom: 4,
+    },
+    barLabel: {
+        fontSize: 10,
+        color: '#64748B',
+        fontWeight: '600',
+    },
+    chartLegend: {
+        flexDirection: 'row',
+        justifyContent: 'space-around',
+        width: '100%',
+    },
+    chartLabel: {
+        fontSize: 12,
+        color: '#64748B',
+        fontWeight: '500',
     },
 });

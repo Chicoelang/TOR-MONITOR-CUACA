@@ -1,7 +1,7 @@
 import axios from 'axios';
 import Constants from 'expo-constants';
 
-const BACKEND_URL = Constants.expoConfig?.extra?.backendUrl || 'http://192.168.47.86:3000';
+const BACKEND_URL = Constants.expoConfig?.extra?.backendUrl || 'http://192.168.1.32:3000';
 
 const api = axios.create({
     baseURL: `${BACKEND_URL}/api/weather`,

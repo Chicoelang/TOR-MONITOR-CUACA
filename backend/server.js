@@ -111,9 +111,9 @@ async function startServer() {
             console.log('🌤️  WEATHER MONITORING API');
             console.log('='.repeat(50));
             console.log(`🚀 Server running on port ${PORT}`);
-            console.log(`📡 API endpoint: http://192.168.47.86:${PORT}`);
-            console.log(`🏥 Health check: http://192.168.47.86:${PORT}/health`);
-            console.log(`📚 API docs: http://192.168.47.86:${PORT}`);
+            console.log(`📡 API endpoint: http://192.168.1.32:${PORT}`);
+            console.log(`🏥 Health check: http://192.168.1.32:${PORT}/health`);
+            console.log(`📚 API docs: http://192.168.1.32:${PORT}`);
             console.log('='.repeat(50) + '\n');
             console.log('💡 Press CTRL+C to stop the server\n');
         });

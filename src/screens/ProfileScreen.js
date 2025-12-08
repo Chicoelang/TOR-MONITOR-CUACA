@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
     View,
     Text,
@@ -7,13 +7,101 @@ import {
     TouchableOpacity,
     Linking,
     StatusBar,
+    Modal,
+    TextInput,
+    Alert,
+    Platform,
+    AsyncStorage,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 
+// Storage utility that works for both mobile and web
+const storageUtil = {
+    getItem: async (key) => {
+        try {
+            if (Platform.OS === 'web') {
+                return localStorage.getItem(key);
+            } else {
+                return await AsyncStorage.getItem(key);
+            }
+        } catch (error) {
+            console.error('Error getting item:', error);
+            return null;
+        }
+    },
+    setItem: async (key, value) => {
+        try {
+            if (Platform.OS === 'web') {
+                localStorage.setItem(key, value);
+            } else {
+                await AsyncStorage.setItem(key, value);
+            }
+        } catch (error) {
+            console.error('Error setting item:', error);
+        }
+    },
+};
+
 export default function ProfileScreen() {
+    const [username, setUsername] = useState('yummygummy');
+    const [tempUsername, setTempUsername] = useState('yummygummy');
+    const [avatar, setAvatar] = useState('person-circle-outline');
+    const [isEditModalOpen, setIsEditModalOpen] = useState(false);
     const appVersion = '1.0.0';
     const backendUrl = Constants.expoConfig?.extra?.backendUrl || 'http://localhost:3000';
+
+    const avatarOptions = [
+        { name: 'person-circle-outline', label: 'Default' },
+        { name: 'happy-outline', label: 'Happy' },
+        { name: 'star-outline', label: 'Star' },
+        { name: 'heart-outline', label: 'Heart' },
+        { name: 'flower-outline', label: 'Flower' },
+        { name: 'flame-outline', label: 'Flame' },
+    ];
+
+    // Load profile data from storage
+    useEffect(() => {
+        loadProfileData();
+    }, []);
+
+    const loadProfileData = async () => {
+        try {
+            const savedUsername = await storageUtil.getItem('userUsername');
+            const savedAvatar = await storageUtil.getItem('userAvatar');
+            
+            if (savedUsername) setUsername(savedUsername);
+            if (savedAvatar) setAvatar(savedAvatar);
+        } catch (error) {
+            console.error('Error loading profile:', error);
+        }
+    };
+
+    const handleSaveProfile = async () => {
+        if (tempUsername.trim() === '') {
+            Alert.alert('Error', 'Username cannot be empty');
+            return;
+        }
+        
+        try {
+            // Save to storage
+            await storageUtil.setItem('userUsername', tempUsername);
+            await storageUtil.setItem('userAvatar', avatar);
+            
+            // Update state
+            setUsername(tempUsername);
+            setIsEditModalOpen(false);
+            Alert.alert('Success', 'Profile updated successfully!');
+        } catch (error) {
+            Alert.alert('Error', 'Failed to save profile');
+            console.error('Error saving profile:', error);
+        }
+    };
+
+    const handleEditOpen = () => {
+        setTempUsername(username);
+        setIsEditModalOpen(true);
+    };
 
     const openURL = (url) => {
         Linking.openURL(url).catch((err) =>
@@ -27,6 +115,22 @@ export default function ProfileScreen() {
 
             <ScrollView showsVerticalScrollIndicator={false}>
                 <View style={styles.header}>
+                    <View style={styles.profileSection}>
+                        <View style={styles.avatarContainer}>
+                            <Ionicons name={avatar} size={64} color="#4A90E2" />
+                        </View>
+                        <View style={styles.profileInfo}>
+                            <Text style={styles.username}>{username}</Text>
+                            <Text style={styles.userRole}>Weather Monitor User</Text>
+                        </View>
+                        <TouchableOpacity
+                            style={styles.editButton}
+                            onPress={handleEditOpen}
+                        >
+                            <Ionicons name="pencil" size={20} color="#FFFFFF" />
+                        </TouchableOpacity>
+                    </View>
+                    <View style={styles.divider} />
                     <View style={styles.iconContainer}>
                         <Ionicons name="cloud-outline" size={48} color="#4A90E2" />
                     </View>
@@ -239,6 +343,88 @@ export default function ProfileScreen() {
 
                 <View style={styles.bottomPadding} />
             </ScrollView>
+
+            {/* Edit Profile Modal */}
+            <Modal
+                visible={isEditModalOpen}
+                transparent={true}
+                animationType="slide"
+                onRequestClose={() => setIsEditModalOpen(false)}
+            >
+                <View style={styles.modalContainer}>
+                    <View style={styles.modalContent}>
+                        <View style={styles.modalHeader}>
+                            <Text style={styles.modalTitle}>Edit Profile</Text>
+                            <TouchableOpacity
+                                onPress={() => setIsEditModalOpen(false)}
+                                style={styles.closeButton}
+                            >
+                                <Ionicons name="close" size={24} color="#1E293B" />
+                            </TouchableOpacity>
+                        </View>
+
+                        <ScrollView
+                            style={styles.modalScroll}
+                            showsVerticalScrollIndicator={false}
+                            contentContainerStyle={styles.modalScrollContent}
+                        >
+                            <View style={styles.modalForm}>
+                                {/* Username Section */}
+                                <View style={styles.formSection}>
+                                    <Text style={styles.formLabel}>Username</Text>
+                                    <TextInput
+                                        style={styles.textInput}
+                                        value={tempUsername}
+                                        onChangeText={setTempUsername}
+                                        placeholder="Enter your username"
+                                        placeholderTextColor="#CBD5E1"
+                                    />
+                                </View>
+
+                                {/* Avatar Selection */}
+                                <View style={styles.formSection}>
+                                    <Text style={styles.formLabel}>Choose Avatar</Text>
+                                    <View style={styles.avatarGrid}>
+                                        {avatarOptions.map((option) => (
+                                            <TouchableOpacity
+                                                key={option.name}
+                                                style={[
+                                                    styles.avatarOption,
+                                                    avatar === option.name && styles.avatarOptionSelected
+                                                ]}
+                                                onPress={() => setAvatar(option.name)}
+                                            >
+                                                <Ionicons
+                                                    name={option.name}
+                                                    size={32}
+                                                    color={avatar === option.name ? '#4A90E2' : '#94A3B8'}
+                                                />
+                                                <Text style={styles.avatarLabel}>{option.label}</Text>
+                                            </TouchableOpacity>
+                                        ))}
+                                    </View>
+                                </View>
+                            </View>
+                        </ScrollView>
+
+                        {/* Buttons - Fixed at bottom */}
+                        <View style={styles.buttonGroup}>
+                            <TouchableOpacity
+                                style={styles.cancelButton}
+                                onPress={() => setIsEditModalOpen(false)}
+                            >
+                                <Text style={styles.cancelButtonText}>Cancel</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                style={styles.saveButton}
+                                onPress={handleSaveProfile}
+                            >
+                                <Text style={styles.saveButtonText}>Save Changes</Text>
+                            </TouchableOpacity>
+                        </View>
+                    </View>
+                </View>
+            </Modal>
         </View>
     );
 }
@@ -254,6 +440,36 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         borderBottomWidth: 1,
         borderBottomColor: '#F1F5F9',
+    },
+    profileSection: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginBottom: 20,
+        width: '100%',
+        paddingHorizontal: 20,
+    },
+    avatarContainer: {
+        marginRight: 12,
+    },
+    profileInfo: {
+        flex: 1,
+    },
+    username: {
+        fontSize: 18,
+        fontWeight: '700',
+        color: '#1E293B',
+        marginBottom: 2,
+    },
+    userRole: {
+        fontSize: 13,
+        color: '#64748B',
+        fontWeight: '500',
+    },
+    divider: {
+        height: 1,
+        backgroundColor: '#F1F5F9',
+        width: '100%',
+        marginBottom: 20,
     },
     iconContainer: {
         width: 96,
@@ -442,5 +658,130 @@ const styles = StyleSheet.create({
     },
     bottomPadding: {
         height: 32,
+    },
+    editButton: {
+        backgroundColor: '#4A90E2',
+        width: 40,
+        height: 40,
+        borderRadius: 20,
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    modalContainer: {
+        flex: 1,
+        backgroundColor: 'rgba(0, 0, 0, 0.5)',
+        justifyContent: 'flex-end',
+    },
+    modalContent: {
+        backgroundColor: '#FFFFFF',
+        borderTopLeftRadius: 24,
+        borderTopRightRadius: 24,
+        maxHeight: '90%',
+        minHeight: '50%',
+        display: 'flex',
+        flexDirection: 'column',
+    },
+    modalHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        paddingVertical: 20,
+        paddingHorizontal: 20,
+        borderBottomWidth: 1,
+        borderBottomColor: '#F1F5F9',
+    },
+    modalTitle: {
+        fontSize: 20,
+        fontWeight: '700',
+        color: '#1E293B',
+    },
+    closeButton: {
+        padding: 8,
+    },
+    modalScroll: {
+        flex: 1,
+        paddingHorizontal: 20,
+    },
+    modalScrollContent: {
+        paddingVertical: 20,
+    },
+    modalForm: {
+        paddingBottom: 20,
+    },
+    formSection: {
+        marginBottom: 24,
+    },
+    formLabel: {
+        fontSize: 14,
+        fontWeight: '600',
+        color: '#1E293B',
+        marginBottom: 8,
+    },
+    textInput: {
+        borderWidth: 1,
+        borderColor: '#E2E8F0',
+        borderRadius: 12,
+        paddingHorizontal: 14,
+        paddingVertical: 12,
+        fontSize: 15,
+        color: '#1E293B',
+    },
+    avatarGrid: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: 12,
+    },
+    avatarOption: {
+        width: '30%',
+        aspectRatio: 1,
+        borderRadius: 12,
+        borderWidth: 2,
+        borderColor: '#E2E8F0',
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    avatarOptionSelected: {
+        borderColor: '#4A90E2',
+        backgroundColor: '#EFF6FF',
+    },
+    avatarLabel: {
+        fontSize: 11,
+        color: '#64748B',
+        marginTop: 6,
+        fontWeight: '500',
+    },
+    buttonGroup: {
+        flexDirection: 'row',
+        gap: 12,
+        paddingHorizontal: 20,
+        paddingVertical: 20,
+        borderTopWidth: 1,
+        borderTopColor: '#F1F5F9',
+        backgroundColor: '#FFFFFF',
+    },
+    cancelButton: {
+        flex: 1,
+        paddingVertical: 12,
+        borderRadius: 12,
+        borderWidth: 2,
+        borderColor: '#E2E8F0',
+        alignItems: 'center',
+    },
+    cancelButtonText: {
+        fontSize: 15,
+        fontWeight: '600',
+        color: '#64748B',
+    },
+    saveButton: {
+        flex: 1,
+        paddingVertical: 12,
+        borderRadius: 12,
+        backgroundColor: '#4A90E2',
+        alignItems: 'center',
+    },
+    saveButtonText: {
+        fontSize: 15,
+        fontWeight: '600',
+        color: '#FFFFFF',
     },
 });

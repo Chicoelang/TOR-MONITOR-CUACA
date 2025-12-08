@@ -1,0 +1,25 @@
+body {
+    font-family: sans-serif;
+    text-align: center;
+    margin: 0;
+    padding: 20px;
+    background-color: #f4f4f9;
+    color: #333;
+}
+header {
+    background: #007bff;
+    color: white;
+    padding: 10px 0;
+    margin-bottom: 20px;
+}
+main {
+    background: white;
+    padding: 20px;
+    border-radius: 8px;
+    box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+}
+#status {
+    margin-top: 15px;
+    font-weight: bold;
+    color: green;
+}
